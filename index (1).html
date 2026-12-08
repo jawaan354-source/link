@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Curry Point Tracker</title>
+<meta name="claude:search" content="A mobile-friendly sales and expense tracker for a small curry point food business. Add menu items with prices, tap +1 for each sale, track rent and chef expenses, see daily reports, a daily profit target and email reports. Like a simple POS or daily ledger app.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#d9480f"><meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{--bg:#fff8f0;--card:#fff;--tx:#2b1b10;--mu:#7a6555;--ac:#d9480f;--ok:#2f9e44;--bd:#ecd9c6;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1410;--card:#2a1f18;--tx:#f5e9dd;--mu:#b8a090;--ac:#ff8a4c;--ok:#51cf66;--bd:#42332a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1c1410;--card:#2a1f18;--tx:#f5e9dd;--mu:#b8a090;--ac:#ff8a4c;--ok:#51cf66;--bd:#42332a;color-scheme:dark}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--tx);font:16px system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:640px;margin:0 auto;padding:12px 12px 80px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px;margin:10px 0}
+h1{font-size:19px;margin:0}h2{font-size:16px;margin:0 0 8px}
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding:6px 0}
+.row{display:flex;gap:8px;align-items:center}.sp{justify-content:space-between}.g{flex:1}
+.mu{color:var(--mu);font-size:13px}.big{font-size:22px;font-weight:700}
+.tabs{display:flex;gap:6px;margin:8px 0}.tabs button{flex:1;padding:10px;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:10px;font-weight:600}
+.tabs button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+button,input,select{font:inherit}
+input,select{width:100%;padding:10px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx)}
+.b{padding:9px 12px;border:0;border-radius:10px;background:var(--ac);color:#fff;font-weight:600;cursor:pointer}
+.b.s{background:var(--bd);color:var(--tx)}.b.d{background:#e03131}.b.ok{background:var(--ok)}
+.ic{background:none;border:0;font-size:18px;cursor:pointer;padding:4px 6px;color:var(--tx)}
+.plus{min-width:56px;font-size:20px;padding:10px}
+.bar{height:8px;border-radius:6px;background:var(--bd);overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--ok)}
+.item{display:flex;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--bd)}.item:first-child{border:0}
+.cnt{font-size:22px;font-weight:700;min-width:36px;text-align:center}
+.ov{position:fixed;inset:0;background:#0008;display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
+.md{background:var(--card);border-radius:14px;padding:16px;width:100%;max-width:400px;max-height:85vh;overflow:auto}
+.md label{display:block;margin:8px 0 4px;font-size:13px;color:var(--mu)}
+.toast{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:10px 16px;border-radius:20px;z-index:60}
+.tag{font-size:12px;background:var(--bd);padding:2px 8px;border-radius:10px}
+.top1{color:var(--ok);font-weight:700}
+</style></head><body><div class="wrap">
+<div class="top">
+ <div class="row sp"><h1>🍛 Curry Point</h1><div class="row"><span class="mu" id="dt"></span><button class="ic" id="lockb" title="Settings">🔒</button></div></div>
+ <div class="card" id="target"></div>
+ <div class="tabs"><button data-t="today">Today</button><button data-t="exp">Expenses</button><button data-t="rep">Reports</button></div>
+</div>
+<div id="main"></div></div>
+<script>
+var S={items:[],sales:{},reports:{},exps:[],email:'',pw:'',target:null,lastAuto:''},tab='today',mem=null;
+function load(){try{var v=localStorage.getItem('curry1');if(v)S=Object.assign(S,JSON.parse(v))}catch(e){}}
+function save(){try{localStorage.setItem('curry1',JSON.stringify(S))}catch(e){mem=S}}
+function dstr(d){d=d||new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function td(){return dstr()}
+function fmt(n){return '₹'+Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:0})}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,5)}
+function nice(d){return new Date(d+'T00:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}
+function toast(m){var t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(function(){t.remove()},2600)}
+function modal(title,body,ok,cb,danger){var o=document.createElement('div');o.className='ov';
+ o.innerHTML='<div class="md"><h2>'+title+'</h2><div>'+body+'</div><div class="row" style="margin-top:14px;justify-content:flex-end"><button class="b s" data-x>Cancel</button>'+(ok?'<button class="b '+(danger?'d':'')+'" data-ok>'+ok+'</button>':'')+'</div></div>';
+ document.body.appendChild(o);function close(){o.remove()}
+ o.onclick=function(e){if(e.target===o||e.target.hasAttribute('data-x'))close();else if(e.target.hasAttribute('data-ok')){if(cb(o)!==false)close()}};
+ var f=o.querySelector('input');if(f)f.focus();return o}
+function guard(fn){if(!S.pw)return fn();modal('🔒 Enter password','<input type="password" id="pwi" placeholder="Password">','Unlock',function(o){if(o.querySelector('#pwi').value===S.pw){setTimeout(fn,0);return true}toast('Wrong password');return false})}
+function dayExp(){var t=td(),s=0;S.exps.forEach(function(e){if(e.type==='today'){if(e.date===t)s+=e.amt}else if(e.type==='monthly')s+=e.amt/30;else s+=e.amt/(e.days||1)});return s}
+function autoTarget(){return Math.round(dayExp()*1.15)}
+function todayRows(d){return Object.values(S.sales[d]||{}).filter(function(r){return r.q>0})}
+function sum(rows){return rows.reduce(function(a,r){return a+r.q*r.p},0)}
+function finalize(d){var rows=todayRows(d);if(!rows.length){delete S.reports[d];return}S.reports[d]={rows:rows.map(function(r){return{n:r.n,p:r.p,q:r.q}}),total:sum(rows)}}
+function tick(){var n=new Date(),t=td(),ch=false;
+ Object.keys(S.sales).forEach(function(d){if(d<t&&!S.reports[d]){finalize(d);ch=true}});
+ if(n.getHours()>=22&&S.lastAuto!==t){finalize(t);S.lastAuto=t;ch=true;toast('📊 10 PM report generated')}
+ if(ch){save();render()}}
+function setSale(id,delta){var t=td(),it=S.items.find(function(i){return i.id===id});if(!it)return;S.sales[t]=S.sales[t]||{};
+ var e=S.sales[t][id]||(S.sales[t][id]={n:it.name,p:it.price,q:0});e.q=Math.max(0,e.q+delta);if(S.lastAuto===t||new Date().getHours()>=22)finalize(t);save();render()}
+function header(){var t=td(),earn=sum(todayRows(t)),tg=S.target!=null?S.target:autoTarget(),de=dayExp(),pct=tg?Math.min(100,earn/tg*100):0;
+ document.getElementById('dt').textContent=nice(t);
+ document.getElementById('target').innerHTML='<div class="row sp"><div><div class="mu">Daily target'+(S.target!=null?' (custom)':' (auto)')+'</div><div class="big">'+fmt(tg)+' <button class="ic" data-a="edtarget" title="Edit target">✏️</button></div></div><div style="text-align:right"><div class="mu">Earned today</div><div class="big" style="color:var(--ok)">'+fmt(earn)+'</div></div></div><div class="bar"><i style="width:'+pct+'%"></i></div><div class="mu" style="margin-top:6px">(note: target might change based on the expense; if you would like to change it to a custom target you can change it) · Auto range: '+fmt(de*1.1)+' – '+fmt(de*1.2)+' (10%–20% profit on daily expense '+fmt(de)+')</div>'}
+function vToday(){var t=td(),h='<div class="card"><h2>Add item</h2><div class="row"><input id="ni" placeholder="Item name (e.g. Dal)"><input id="np" type="number" inputmode="decimal" placeholder="Price ₹" style="max-width:110px"><button class="b" data-a="additem">Add</button></div></div><div class="card"><div class="row sp"><h2>Today\'s sales</h2><button class="b s" data-a="genreport">Generate report now</button></div>';
+ if(!S.items.length)h+='<div class="mu">No items yet. Add your first item above.</div>';
+ S.items.forEach(function(i){var q=(S.sales[t]&&S.sales[t][i.id]&&S.sales[t][i.id].q)||0;
+  h+='<div class="item"><div class="g"><b>'+esc(i.name)+'</b><div class="mu">'+fmt(i.price)+' each · '+fmt(q*i.price)+'</div></div><button class="ic" data-a="minus" data-i="'+i.id+'" title="Remove 1 sale">➖</button><div class="cnt">'+q+'</div><button class="b plus" data-a="plus" data-i="'+i.id+'">+1</button><button class="ic" data-a="edit" data-i="'+i.id+'" title="Edit">✏️</button><button class="ic" data-a="del" data-i="'+i.id+'" title="Delete">🗑️</button></div>'});
+ return h+'</div><div class="card row sp"><b>Total today</b><span class="big">'+fmt(sum(todayRows(t)))+'</span></div>'+'<div class="mu" style="text-align:center">Auto report is made at 10 PM (while this app is open, or when you next open it).</div>'}
+function vExp(){var h='<div class="card"><h2>Add expense</h2><input id="en" placeholder="Name (Rent, Chef, Gas...)"><div class="row" style="margin-top:8px"><input id="ea" type="number" inputmode="decimal" placeholder="Amount ₹"><select id="et"><option value="today">Today</option><option value="monthly">Monthly</option><option value="custom">Custom</option></select></div><div id="cd" style="display:none;margin-top:8px"><input id="ed" type="number" placeholder="Every how many days? (weekly = 7)"></div><button class="b" style="margin-top:10px;width:100%" data-a="addexp">Add expense</button></div><div class="card"><h2>Your expenses</h2>';
+ if(!S.exps.length)h+='<div class="mu">No expenses added.</div>';
+ S.exps.forEach(function(e){var lab=e.type==='today'?'Today only ('+nice(e.date)+')':e.type==='monthly'?'Monthly (÷30 = '+fmt(e.amt/30)+'/day)':'Every '+e.days+' days ('+fmt(e.amt/e.days)+'/day)';
+  h+='<div class="item"><div class="g"><b>'+esc(e.name)+'</b> <span class="tag">'+lab+'</span></div><b>'+fmt(e.amt)+'</b><button class="ic" data-a="edexp" data-i="'+e.id+'">✏️</button><button class="ic" data-a="delexp" data-i="'+e.id+'">🗑️</button></div>'});
+ return h+'</div><div class="card row sp"><b>Daily expense (equivalent)</b><span class="big">'+fmt(dayExp())+'</span></div>'}
+function vRep(){var t=td(),h='<div class="card"><h2>Email</h2><div class="row"><input id="em" type="email" placeholder="your@email.com" value="'+esc(S.email)+'"><button class="b" data-a="saveem">Save</button></div>'+(S.email?'<button class="b ok" style="margin-top:8px;width:100%" data-a="mailtoday">✉️ Send today\'s sales to '+esc(S.email)+'</button>':'')+'</div>';
+ var tot={},all=0;Object.keys(S.sales).forEach(function(d){todayRows(d).forEach(function(r){tot[r.n]=tot[r.n]||{q:0,m:0};tot[r.n].q+=r.q;tot[r.n].m+=r.q*r.p;all+=r.q*r.p})});
+ h+='<div class="card"><h2>Total sales per item (all days)</h2>';var ks=Object.keys(tot).sort(function(a,b){return tot[b].q-tot[a].q});
+ if(!ks.length)h+='<div class="mu">No sales yet.</div>';ks.forEach(function(k){h+='<div class="item"><div class="g">'+esc(k)+'</div><span>'+tot[k].q+' sold</span><b style="min-width:80px;text-align:right">'+fmt(tot[k].m)+'</b></div>'});
+ h+='</div><div class="card"><h2>Previous days</h2>';
+ var ds=Object.keys(S.reports).filter(function(d){return d<t||d===t}).sort().reverse();
+ if(!ds.length)h+='<div class="mu">Reports appear here after 10 PM / next day.</div>';
+ ds.forEach(function(d){h+='<div class="item"><div class="g"><b>'+nice(d)+'</b><div class="mu">Earned '+fmt(S.reports[d].total)+'</div></div><button class="b s" data-a="view" data-i="'+d+'">View</button><button class="ic" data-a="delrep" data-i="'+d+'">🗑️</button></div>'});
+ return h+'</div>'}
+function render(){header();var m=document.getElementById('main');m.innerHTML=tab==='today'?vToday():tab==='exp'?vExp():vRep();
+ document.querySelectorAll('.tabs button').forEach(function(b){b.classList.toggle('on',b.dataset.t===tab)})}
+function reportText(d){var r=S.reports[d];var rows=r.rows.slice().sort(function(a,b){return b.q-a.q});return "Today's sales – "+nice(d)+'\nTotal earned: '+fmt(r.total)+'\n\n'+rows.map(function(x){return x.n+': '+x.q+' sold = '+fmt(x.q*x.p)}).join('\n')}
+function mail(sub,body){location.href='mailto:'+encodeURIComponent(S.email)+'?subject='+encodeURIComponent(sub)+'&body='+encodeURIComponent(body)}
+function itemForm(n,p){return '<label>Item name</label><input id="mn" value="'+esc(n||'')+'"><label>Price ₹</label><input id="mp" type="number" inputmode="decimal" value="'+(p||'')+'">'}
+document.addEventListener('change',function(e){if(e.target.id==='et')document.getElementById('cd').style.display=e.target.value==='custom'?'block':'none'});
+document.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;
+ if(b.dataset.t){tab=b.dataset.t;render();return}
+ if(b.id==='lockb'){modal('⚙️ Settings','<label>Delete password (leave empty for no lock)</label><input id="sp" type="password" value="'+esc(S.pw)+'"><div class="mu" style="margin-top:8px">With a password set, deleting anything needs it. Stored only on this device.</div>','Save',function(o){var v=o.querySelector('#sp').value;var go=function(){S.pw=v;save();toast(v?'Lock on':'Lock off')};if(S.pw)guard(go);else go()});return}
+ var a=b.dataset.a,id=b.dataset.i;if(!a)return;
+ var it=S.items.find(function(i){return i.id===id});
+ if(a==='additem'){var n=document.getElementById('ni').value.trim(),p=parseFloat(document.getElementById('np').value);if(!n||isNaN(p))return toast('Enter name and price');S.items.push({id:uid(),name:n,price:p});save();render()}
+ else if(a==='plus')modal('Add a sale','Do you want to add 1 more sale to <b>'+esc(it.name)+'</b>?','Yes, add',function(){setSale(id,1)});
+ else if(a==='minus')modal('Remove a sale','Remove 1 sale from <b>'+esc(it.name)+'</b>?','Yes, remove',function(){guard(function(){setSale(id,-1)})},true);
+ else if(a==='edit')modal('Edit item',itemForm(it.name,it.price),'Save',function(o){var n=o.querySelector('#mn').value.trim(),p=parseFloat(o.querySelector('#mp').value);if(!n||isNaN(p)){toast('Enter name and price');return false}it.name=n;it.price=p;var e2=S.sales[td()]&&S.sales[td()][id];if(e2){e2.n=n;e2.p=p}save();render()});
+ else if(a==='del')modal('Delete item','Delete <b>'+esc(it.name)+'</b> from the menu? Its sales stay in past reports; today\'s sales for it are removed.','Delete',function(){guard(function(){S.items=S.items.filter(function(i){return i.id!==id});if(S.sales[td()])delete S.sales[td()][id];save();render()})},true);
+ else if(a==='genreport'){finalize(td());S.lastAuto=td();save();render();toast('Report generated')}
+ else if(a==='addexp'){var n2=document.getElementById('en').value.trim(),am=parseFloat(document.getElementById('ea').value),ty=document.getElementById('et').value,dy=parseInt(document.getElementById('ed').value);if(!n2||isNaN(am))return toast('Enter name and amount');if(ty==='custom'&&!(dy>0))return toast('Enter number of days');S.exps.push({id:uid(),name:n2,amt:am,type:ty,days:dy||0,date:td()});save();render()}
+ else if(a==='edexp'){var x=S.exps.find(function(q){return q.id===id});modal('Edit expense','<label>Name</label><input id="mn" value="'+esc(x.name)+'"><label>Amount ₹</label><input id="mp" type="number" value="'+x.amt+'">','Save',function(o){var am=parseFloat(o.querySelector('#mp').value);if(isNaN(am))return false;x.name=o.querySelector('#mn').value.trim()||x.name;x.amt=am;save();render()})}
+ else if(a==='delexp')modal('Delete expense','Delete this expense?','Delete',function(){guard(function(){S.exps=S.exps.filter(function(q){return q.id!==id});save();render()})},true);
+ else if(a==='edtarget')modal('Edit target','<label>Daily target ₹</label><input id="tv" type="number" value="'+(S.target!=null?S.target:autoTarget())+'"><div class="mu" style="margin-top:8px">Auto target = daily expense + 15% (range 10%–20%).</div>','Save',function(o){var v=parseFloat(o.querySelector('#tv').value);if(isNaN(v))return false;S.target=v;save();render()}).querySelector('.row').insertAdjacentHTML('afterbegin','<button class="b s" data-x id="rs">Reset to auto</button>');
+ else if(a==='saveem'){var v=document.getElementById('em').value.trim();if(!/^\S+@\S+\.\S+$/.test(v))return toast('Enter a valid email');S.email=v;save();render();toast('Email saved')}
+ else if(a==='mailtoday')sendReport(td())
+ else if(a==='view'){var r=S.reports[id],rows=r.rows.slice().sort(function(a,b){return b.q-a.q}),h='<div class="big">'+fmt(r.total)+'</div><div class="mu">Total earned · best seller first</div>';
+  rows.forEach(function(x,i){h+='<div class="item"><div class="g '+(i===0?'top1':'')+'">'+(i===0?'🏆 ':'')+esc(x.n)+'</div><span>'+x.q+' sold</span><b style="min-width:70px;text-align:right">'+fmt(x.q*x.p)+'</b></div>'});
+  if(S.email)h+='<button class="b ok" style="width:100%;margin-top:10px" id="ms">✉️ Send this report by email</button>';
+  var o=modal(nice(id),h,null,null);var ms=o.querySelector('#ms');if(ms)ms.onclick=function(){sendReport(id)}}
+ else if(a==='delrep')modal('Delete report','Delete the report and sales of <b>'+nice(id)+'</b>?','Delete',function(){guard(function(){delete S.reports[id];delete S.sales[id];save();render()})},true)});
+var sending=false;
+async function sendReport(d){if(sending)return;if(d===td()){finalize(d);save()}var r=S.reports[d];if(!r)return toast('No sales to send for that day');
+ var sub="Today's sales – "+nice(d),body=reportText(d),mcp=null;
+ try{mcp=window.claude&&await window.claude.use('mcp')}catch(e){}
+ if(!mcp){mail(sub,body);return}
+ sending=true;toast('Sending…');
+ try{await mcp.callTool('Gmail','send_message',{to:[S.email],subject:sub,body:body});toast('✅ Sent to '+S.email)}
+ catch(e){var c=e&&e.code;toast(c==='needs_reauth'||c==='server_not_connected'?'Connect Gmail in Claude first':c==='approval_required'?'Allow Gmail access when Claude asks':'Could not send. Try again')}
+ sending=false}
+load();render();tick();setInterval(tick,30000);
+document.addEventListener('visibilitychange',function(){if(!document.hidden)tick()});
+</script></body></html>
